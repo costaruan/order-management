@@ -3,6 +3,7 @@ using OrderManagement.Application.Common.Abstractions.Messaging;
 using OrderManagement.Application.Common.Abstractions.Persistence;
 using OrderManagement.Application.Common.Abstractions.Services;
 using OrderManagement.Application.Common.Results;
+using OrderManagement.Application.Common.Validation;
 using OrderManagement.Application.Orders.Errors;
 using OrderManagement.Domain.Orders.Enums;
 using OrderManagement.Domain.Orders.Repositories;
@@ -36,12 +37,7 @@ public sealed class PayOrderCommandHandler(
 
         if (!validationResult.IsValid)
         {
-            var failure = validationResult.Errors[0];
-
-            return Result.Failure(
-                Error.Validation(
-                    failure.ErrorCode,
-                    failure.ErrorMessage));
+            return validationResult.ToFailureResult();
         }
 
         var orderId = new OrderId(command.OrderId);

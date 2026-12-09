@@ -1,6 +1,7 @@
 ﻿using FluentValidation;
 using OrderManagement.Application.Common.Abstractions.Messaging;
 using OrderManagement.Application.Common.Results;
+using OrderManagement.Application.Common.Validation;
 using OrderManagement.Application.Orders.DTOs;
 using OrderManagement.Application.Orders.Errors;
 using OrderManagement.Application.Orders.Mappings;
@@ -31,12 +32,7 @@ public sealed class GetOrderByIdQueryHandler(
 
         if (!validationResult.IsValid)
         {
-            var failure = validationResult.Errors[0];
-
-            return Result<OrderDto>.Failure(
-                Error.Validation(
-                    failure.ErrorCode,
-                    failure.ErrorMessage));
+            return validationResult.ToFailureResult<OrderDto>();
         }
 
         var orderId = new OrderId(query.OrderId);

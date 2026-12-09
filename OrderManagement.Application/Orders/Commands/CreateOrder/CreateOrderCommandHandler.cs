@@ -3,6 +3,7 @@ using OrderManagement.Application.Common.Abstractions.Messaging;
 using OrderManagement.Application.Common.Abstractions.Persistence;
 using OrderManagement.Application.Common.Abstractions.Services;
 using OrderManagement.Application.Common.Results;
+using OrderManagement.Application.Common.Validation;
 using OrderManagement.Domain.Orders;
 using OrderManagement.Domain.Orders.Repositories;
 using OrderManagement.Domain.Orders.ValueObjects;
@@ -37,12 +38,7 @@ public sealed class CreateOrderCommandHandler(
 
         if (!validationResult.IsValid)
         {
-            var failure = validationResult.Errors[0];
-
-            return Result<Guid>.Failure(
-                Error.Validation(
-                    failure.ErrorCode,
-                    failure.ErrorMessage));
+            return validationResult.ToFailureResult<Guid>();
         }
 
         var orderId = new OrderId(

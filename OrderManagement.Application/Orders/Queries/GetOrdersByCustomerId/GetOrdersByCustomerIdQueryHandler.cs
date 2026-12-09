@@ -1,6 +1,7 @@
 ﻿using FluentValidation;
 using OrderManagement.Application.Common.Abstractions.Messaging;
 using OrderManagement.Application.Common.Results;
+using OrderManagement.Application.Common.Validation;
 using OrderManagement.Application.Orders.DTOs;
 using OrderManagement.Application.Orders.Mappings;
 using OrderManagement.Domain.Orders.Repositories;
@@ -33,12 +34,8 @@ public sealed class GetOrdersByCustomerIdQueryHandler(
 
         if (!validationResult.IsValid)
         {
-            var failure = validationResult.Errors[0];
-
-            return Result<IReadOnlyCollection<OrderSummaryDto>>.Failure(
-                Error.Validation(
-                    failure.ErrorCode,
-                    failure.ErrorMessage));
+            return validationResult
+                .ToFailureResult<IReadOnlyCollection<OrderSummaryDto>>();
         }
 
         var customerId = new CustomerId(query.CustomerId);
