@@ -88,14 +88,25 @@ public sealed class Money : ValueObject
         }
     }
 
+    public static bool IsValidCurrency(string? currency)
+    {
+        if (string.IsNullOrWhiteSpace(currency))
+        {
+            return false;
+        }
+
+        var normalized = currency.Trim().ToUpperInvariant();
+
+        return IsValidNormalizedCurrency(normalized);
+    }
+
     private static string NormalizeCurrency(string currency)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(currency);
 
         var normalized = currency.Trim().ToUpperInvariant();
 
-        if (normalized.Length != 3 ||
-            normalized.Any(character => character is < 'A' or > 'Z'))
+        if (!IsValidNormalizedCurrency(normalized))
         {
             throw new ArgumentException(
                 "Currency must be represented by a three-letter code.",
@@ -104,6 +115,10 @@ public sealed class Money : ValueObject
 
         return normalized;
     }
+
+    private static bool IsValidNormalizedCurrency(string currency)
+        => currency.Length == 3 &&
+            currency.All(character => character is >= 'A' and <= 'Z');
 
     protected override IEnumerable<object?> GetEqualityComponents()
     {

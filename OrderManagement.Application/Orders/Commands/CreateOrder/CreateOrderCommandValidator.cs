@@ -1,5 +1,6 @@
 ﻿using FluentValidation;
 using OrderManagement.Application.Orders.Errors;
+using OrderManagement.Application.Orders.Validation;
 
 namespace OrderManagement.Application.Orders.Commands.CreateOrder;
 
@@ -17,21 +18,6 @@ public sealed class CreateOrderCommandValidator
             .WithMessage(OrderErrors.InvalidCustomerId.Description);
 
         RuleFor(command => command.Currency)
-            .Must(IsValidCurrency)
-            .WithErrorCode(OrderErrors.InvalidCurrency.Code)
-            .WithMessage(OrderErrors.InvalidCurrency.Description);
-    }
-
-    private static bool IsValidCurrency(string? currency)
-    {
-        if (string.IsNullOrWhiteSpace(currency))
-        {
-            return false;
-        }
-
-        var normalized = currency.Trim().ToUpperInvariant();
-
-        return normalized.Length == 3 &&
-            normalized.All(character => character is >= 'A' and <= 'Z');
+            .ValidCurrency();
     }
 }
