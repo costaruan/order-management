@@ -1,19 +1,33 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
+using OrderManagement.Application.Common.Abstractions.Messaging;
 using OrderManagement.Application.Common.Abstractions.Persistence;
 using OrderManagement.Application.Common.Exceptions;
+using OrderManagement.Domain.Common;
 using OrderManagement.Domain.Orders;
 using OrderManagement.Domain.Orders.Entities;
 using OrderManagement.Domain.Orders.ValueObjects;
 using OrderManagement.Infrastructure.Persistence.Converters;
 using System.Data.Common;
+using System.Transactions;
 
 namespace OrderManagement.Infrastructure.Persistence;
 
 public sealed class OrderManagementDbContext(
-    DbContextOptions<OrderManagementDbContext> options)
+    DbContextOptions<OrderManagementDbContext> options,
+    IDomainEventDispatcher domainEventDispatcher)
         : DbContext(options), IUnitOfWork
 {
+    private const int MaxDomainEventDispatchBatches = 100;
+
+    private readonly IDomainEventDispatcher _domainEventDispatcher
+        = domainEventDispatcher
+            ?? throw new ArgumentNullException(
+                nameof(domainEventDispatcher));
+
+    private bool _commitInProgress;
+    private bool _commitFailed;
+
     public DbSet<Order> Orders
         => Set<Order>();
 
@@ -47,42 +61,157 @@ public sealed class OrderManagementDbContext(
     public override int SaveChanges(
         bool acceptAllChangesOnSuccess)
     {
-        PreparePersistenceCommit();
-
-        try
-        {
-            return base.SaveChanges(
-                acceptAllChangesOnSuccess);
-        }
-        catch (DbUpdateConcurrencyException exception)
-        {
-            throw CreateConcurrencyConflictException(exception);
-        }
-        catch (DbUpdateException exception)
-        {
-            throw CreatePersistenceException(exception);
-        }
-        catch (DbException exception)
-        {
-            throw CreatePersistenceException(exception);
-        }
+        throw new NotSupportedException(
+            "Synchronous persistence commitment is not supported. " +
+            "Use SaveChangesAsync instead.");
     }
 
     public override async Task<int> SaveChangesAsync(
         bool acceptAllChangesOnSuccess,
         CancellationToken cancellationToken = default)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-
-        PreparePersistenceCommit();
+        EnsureCommitAllowed(acceptAllChangesOnSuccess);
 
         cancellationToken.ThrowIfCancellationRequested();
+
+        _commitInProgress = true;
 
         try
         {
-            return await base.SaveChangesAsync(
-                acceptAllChangesOnSuccess,
+            PreparePersistenceCommit();
+
+            await DispatchPendingDomainEventsAsync(
                 cancellationToken);
+
+            cancellationToken.ThrowIfCancellationRequested();
+
+            // Event handlers may have introduced additional
+            // aggregate and dependent entity changes.
+            PreparePersistenceCommit();
+
+            EnsureTransactionPolicy();
+
+            cancellationToken.ThrowIfCancellationRequested();
+
+            return await CommitPersistenceChangesAsync(
+                cancellationToken);
+        }
+        catch
+        {
+            _commitFailed = true;
+
+            throw;
+        }
+        finally
+        {
+            _commitInProgress = false;
+        }
+    }
+
+    private void EnsureCommitAllowed(
+        bool acceptAllChangesOnSuccess)
+    {
+        if (_commitInProgress)
+        {
+            throw new InvalidOperationException(
+                "Recursive persistence commitment is not supported.");
+        }
+
+        if (_commitFailed)
+        {
+            throw new InvalidOperationException(
+                "The previous persistence commitment failed. " +
+                "A new persistence context is required.");
+        }
+
+        if (!acceptAllChangesOnSuccess)
+        {
+            throw new NotSupportedException(
+                "Persistence commitment requires automatic " +
+                "acceptance of successfully persisted changes.");
+        }
+
+        EnsureTransactionPolicy();
+    }
+
+    private void EnsureTransactionPolicy()
+    {
+        if (Database.CurrentTransaction is not null ||
+            Transaction.Current is not null ||
+            Database.GetEnlistedTransaction() is not null)
+        {
+            throw new InvalidOperationException(
+                "Externally managed transactions are not supported " +
+                "by the current persistence commitment policy.");
+        }
+
+        if (Database.AutoTransactionBehavior ==
+            AutoTransactionBehavior.Never)
+        {
+            throw new InvalidOperationException(
+                "Automatic database transaction management " +
+                "must remain enabled.");
+        }
+    }
+
+    private async Task DispatchPendingDomainEventsAsync(
+        CancellationToken cancellationToken)
+    {
+        var batchesDispatched = 0;
+
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            ChangeTracker.DetectChanges();
+
+            var aggregates = ChangeTracker
+                .Entries<IHasDomainEvents>()
+                .Select(entry => entry.Entity)
+                .Where(aggregate => aggregate.DomainEvents.Count > 0)
+                .ToArray();
+
+            if (aggregates.Length == 0)
+            {
+                return;
+            }
+
+            if (batchesDispatched >= MaxDomainEventDispatchBatches)
+            {
+                throw new InvalidOperationException(
+                    "The maximum number of domain event dispatch " +
+                    "batches was exceeded. A cyclic domain event " +
+                    "dependency may exist.");
+            }
+
+            var domainEvents = aggregates
+                .SelectMany(aggregate => aggregate.DomainEvents)
+                .ToArray();
+
+            // Clear only the captured batch before invoking handlers.
+            // Events subsequently raised remain available for
+            // discovery in the next iteration.
+            foreach (var aggregate in aggregates)
+            {
+                aggregate.ClearDomainEvents();
+            }
+
+            await _domainEventDispatcher.DispatchAsync(
+                domainEvents,
+                cancellationToken);
+
+            batchesDispatched++;
+        }
+    }
+
+    private async Task<int> CommitPersistenceChangesAsync(
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await base.SaveChangesAsync(
+                acceptAllChangesOnSuccess: true,
+                cancellationToken: cancellationToken);
         }
         catch (DbUpdateConcurrencyException exception)
         {
