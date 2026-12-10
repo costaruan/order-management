@@ -9,15 +9,14 @@ public sealed class OrderItem : Entity<OrderItemId>
 
     public int Quantity { get; private set; }
 
-    public Money UnitPrice { get; }
+    public Money UnitPrice { get; private set; } = null!;
 
     public Money Subtotal => UnitPrice * Quantity;
 
-    internal OrderItem(
+    private OrderItem(
         OrderItemId id,
         ProductId productId,
-        int quantity,
-        Money unitPrice)
+        int quantity)
         : base(id)
     {
         if (productId == default)
@@ -27,12 +26,21 @@ public sealed class OrderItem : Entity<OrderItemId>
                 nameof(productId));
         }
 
-        ArgumentNullException.ThrowIfNull(unitPrice);
-
         ValidateQuantity(quantity);
 
         ProductId = productId;
         Quantity = quantity;
+    }
+
+    internal OrderItem(
+        OrderItemId id,
+        ProductId productId,
+        int quantity,
+        Money unitPrice)
+        : this(id, productId, quantity)
+    {
+        ArgumentNullException.ThrowIfNull(unitPrice);
+
         UnitPrice = unitPrice;
     }
 

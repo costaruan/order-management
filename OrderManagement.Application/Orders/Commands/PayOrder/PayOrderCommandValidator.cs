@@ -18,9 +18,7 @@ public sealed class PayOrderCommandValidator
             .WithMessage(OrderErrors.InvalidOrderId.Description);
 
         RuleFor(command => command.PaidAmount)
-            .GreaterThanOrEqualTo(0m)
-            .WithErrorCode(OrderErrors.InvalidPaymentAmount.Code)
-            .WithMessage(OrderErrors.InvalidPaymentAmount.Description);
+            .ValidMonetaryAmount(OrderErrors.InvalidPaymentAmount);
 
         RuleFor(command => command.Currency)
             .ValidCurrency();

@@ -5,26 +5,43 @@ namespace OrderManagement.Domain.Orders.ValueObjects;
 
 public sealed class Money : ValueObject
 {
-    public decimal Amount { get; }
+    public const int Precision = 19;
+    public const int Scale = 4;
 
+    public const decimal MaxAmount = 999_999_999_999_999.9999m;
+
+    public decimal Amount { get; }
     public string Currency { get; }
 
     public Money(decimal amount, string currency)
     {
-        if (amount < 0)
+        if (amount < 0m || amount > MaxAmount)
         {
             throw new ArgumentOutOfRangeException(
                 nameof(amount),
                 amount,
-                "Monetary amount cannot be negative.");
+                "Monetary amount is outside the supported range.");
         }
 
-        Amount = amount;
+        if (!HasSupportedScale(amount))
+        {
+            throw new ArgumentException(
+                $"Monetary amount cannot contain more than " +
+                $"{Scale} significant fractional digits.",
+                nameof(amount));
+        }
+
+        Amount = RoundAmount(amount);
         Currency = NormalizeCurrency(currency);
     }
 
     public static Money Zero(string currency)
         => new(0m, currency);
+
+    public static bool IsValidAmount(decimal amount)
+        => amount >= 0m &&
+            amount <= MaxAmount &&
+            HasSupportedScale(amount);
 
     public Money Add(Money other)
     {
@@ -32,7 +49,7 @@ public sealed class Money : ValueObject
 
         EnsureSameCurrency(other);
 
-        return new Money(Amount + other.Amount, Currency);
+        return CreateArithmeticResult(Amount + other.Amount);
     }
 
     public Money Subtract(Money other)
@@ -47,12 +64,12 @@ public sealed class Money : ValueObject
                 "Subtraction cannot result in a negative monetary amount.");
         }
 
-        return new Money(Amount - other.Amount, Currency);
+        return CreateArithmeticResult(Amount - other.Amount);
     }
 
     public Money Multiply(decimal multiplier)
     {
-        if (multiplier < 0)
+        if (multiplier < 0m)
         {
             throw new ArgumentOutOfRangeException(
                 nameof(multiplier),
@@ -60,12 +77,12 @@ public sealed class Money : ValueObject
                 "Multiplier cannot be negative.");
         }
 
-        return new Money(Amount * multiplier, Currency);
+        return CreateArithmeticResult(Amount * multiplier);
     }
 
     public Money Divide(decimal divisor)
     {
-        if (divisor <= 0)
+        if (divisor <= 0m)
         {
             throw new ArgumentOutOfRangeException(
                 nameof(divisor),
@@ -73,8 +90,28 @@ public sealed class Money : ValueObject
                 "Divisor must be greater than zero.");
         }
 
-        return new Money(Amount / divisor, Currency);
+        return CreateArithmeticResult(Amount / divisor);
     }
+
+    private Money CreateArithmeticResult(decimal amount)
+    {
+        if (amount > MaxAmount)
+        {
+            throw new OverflowException(
+                "The resulting monetary amount exceeds the supported range.");
+        }
+
+        return new Money(RoundAmount(amount), Currency);
+    }
+
+    private static decimal RoundAmount(decimal amount)
+        => decimal.Round(
+            amount,
+            Scale,
+            MidpointRounding.ToEven);
+
+    private static bool HasSupportedScale(decimal amount)
+        => amount == RoundAmount(amount);
 
     private void EnsureSameCurrency(Money other)
     {

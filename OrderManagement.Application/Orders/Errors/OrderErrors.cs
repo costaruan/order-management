@@ -1,5 +1,7 @@
 ﻿using OrderManagement.Application.Common.Results;
 using OrderManagement.Domain.Orders.Enums;
+using OrderManagement.Domain.Orders.ValueObjects;
+using System.Globalization;
 
 namespace OrderManagement.Application.Orders.Errors;
 
@@ -67,7 +69,9 @@ public static class OrderErrors
     public static readonly Error InvalidPaymentAmount
         = Error.Validation(
             "Order.InvalidPaymentAmount",
-            "Payment amount cannot be negative.");
+            "Payment amount must be between zero and " +
+            $"{Money.MaxAmount.ToString(CultureInfo.InvariantCulture)}, " +
+            $"with no more than {Money.Scale} significant fractional digits.");
 
     public static readonly Error PaymentAmountMismatch
         = Error.Validation(
@@ -99,7 +103,9 @@ public static class OrderErrors
     public static readonly Error InvalidUnitPrice
         = Error.Validation(
             "OrderItem.InvalidUnitPrice",
-            "Order item unit price cannot be negative.");
+            "Unit price must be between zero and " +
+            $"{Money.MaxAmount.ToString(CultureInfo.InvariantCulture)}, " +
+            $"with no more than {Money.Scale} significant fractional digits.");
 
     public static Error DuplicateItemId(Guid itemId)
         => Error.Conflict(

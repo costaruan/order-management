@@ -28,9 +28,7 @@ public sealed class AddOrderItemCommandValidator
             .WithMessage(OrderErrors.InvalidQuantity.Description);
 
         RuleFor(command => command.UnitPrice)
-            .GreaterThanOrEqualTo(0m)
-            .WithErrorCode(OrderErrors.InvalidUnitPrice.Code)
-            .WithMessage(OrderErrors.InvalidUnitPrice.Description);
+            .ValidMonetaryAmount(OrderErrors.InvalidUnitPrice);
 
         RuleFor(command => command.Currency)
             .ValidCurrency();
