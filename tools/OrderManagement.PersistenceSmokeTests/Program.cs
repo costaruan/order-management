@@ -320,6 +320,14 @@ try
 
     await domainEventSmokeTests.RunAsync(
         cancellationToken);
+
+    var optimisticConcurrencySmokeTests =
+        new OptimisticConcurrencySmokeTests(
+            serviceProvider.GetRequiredService<IServiceScopeFactory>(),
+            clock);
+
+    await optimisticConcurrencySmokeTests.RunAsync(
+        cancellationToken);
 }
 catch (Exception exception)
 {
