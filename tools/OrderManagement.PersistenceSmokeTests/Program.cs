@@ -13,6 +13,7 @@ using OrderManagement.Infrastructure;
 using OrderManagement.Infrastructure.Persistence;
 using OrderManagement.PersistenceSmokeTests.Common;
 using OrderManagement.PersistenceSmokeTests.Fixtures;
+using OrderManagement.PersistenceSmokeTests.Scenarios;
 
 const string InitialMigration =
     "20261210193112_InitialCreate";
@@ -301,6 +302,14 @@ try
     Console.WriteLine();
     Console.WriteLine(
         "Relational persistence testing foundation validated.");
+
+    var aggregatePersistenceSmokeTests =
+        new AggregatePersistenceSmokeTests(
+            serviceProvider.GetRequiredService<IServiceScopeFactory>(),
+            clock);
+
+    await aggregatePersistenceSmokeTests.RunAsync(
+        cancellationToken);
 }
 catch (Exception exception)
 {
