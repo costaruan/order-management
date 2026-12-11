@@ -13,6 +13,7 @@ using OrderManagement.Infrastructure;
 using OrderManagement.Infrastructure.Persistence;
 using OrderManagement.PersistenceSmokeTests.Common;
 using OrderManagement.PersistenceSmokeTests.Fixtures;
+using OrderManagement.PersistenceSmokeTests.Messaging;
 using OrderManagement.PersistenceSmokeTests.Scenarios;
 
 const string InitialMigration =
@@ -69,6 +70,8 @@ try
     services.AddSingleton<
         IGuidGenerator,
         DeterministicGuidGenerator>();
+
+    DiagnosticDomainEventHandlers.Register(services);
 
     await using var serviceProvider =
         services.BuildServiceProvider(
@@ -309,6 +312,13 @@ try
             clock);
 
     await aggregatePersistenceSmokeTests.RunAsync(
+        cancellationToken);
+
+    var domainEventSmokeTests =
+        new DomainEventSmokeTests(
+            serviceProvider.GetRequiredService<IServiceScopeFactory>());
+
+    await domainEventSmokeTests.RunAsync(
         cancellationToken);
 }
 catch (Exception exception)
