@@ -6,6 +6,7 @@ using OrderManagement.Api.Common.Serialization;
 using OrderManagement.Api.Orders.Contracts.Requests;
 using OrderManagement.Api.Orders.Contracts.Responses;
 using OrderManagement.Api.Orders.Mappings;
+using OrderManagement.ApiContractValidation;
 using OrderManagement.Application.Orders.Commands.AddOrderItem;
 using OrderManagement.Application.Orders.Commands.ChangeOrderItemQuantity;
 using OrderManagement.Application.Orders.Commands.CreateOrder;
@@ -134,6 +135,8 @@ try
     }
 
     await VerifyOpenApiAsync(response, summary.ToResponse());
+
+    await ResultMappingValidation.RunAsync();
 
     Console.WriteLine("API contract validation completed.");
     return 0;
